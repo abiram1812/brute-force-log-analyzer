@@ -1,3 +1,4 @@
+
 package functional;
 
 import model.*;
@@ -13,9 +14,6 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-/**
- * Functional analyzer using Streams, lambdas and pure functions.
- */
 public class FunctionalAnalyzer implements LogAnalyzer {
 
     private static final Predicate<LogEntry> IS_FAILED =
@@ -26,7 +24,8 @@ public class FunctionalAnalyzer implements LogAnalyzer {
         return Stream.of(
                     bruteForce(entries),
                     spray(entries),
-                    compromise(entries)
+                    compromise(entries),
+                    rootTargeted(entries)
                 )
                 .flatMap(List::stream)
                 .sorted(Rules.ALERT_ORDER)
@@ -38,7 +37,6 @@ public class FunctionalAnalyzer implements LogAnalyzer {
         return "Functional";
     }
 
-    // Rule 1: Brute force detection
     static List<Alert> bruteForce(List<LogEntry> entries) {
         return entries.stream()
                 .filter(IS_FAILED)
@@ -59,7 +57,6 @@ public class FunctionalAnalyzer implements LogAnalyzer {
                 .toList();
     }
 
-    // Checks whether enough failures occur within the time window
     static boolean hasBurst(List<LocalDateTime> times) {
         List<LocalDateTime> sorted =
                 times.stream().sorted().toList();
@@ -78,7 +75,6 @@ public class FunctionalAnalyzer implements LogAnalyzer {
                 );
     }
 
-    // Rule 2: Password spraying detection
     static List<Alert> spray(List<LogEntry> entries) {
         return entries.stream()
                 .filter(IS_FAILED)
@@ -99,7 +95,6 @@ public class FunctionalAnalyzer implements LogAnalyzer {
                 .toList();
     }
 
-    // Rule 3: Possible compromise detection
     static List<Alert> compromise(List<LogEntry> entries) {
         return entries.stream()
                 .collect(Collectors.groupingBy(
@@ -114,7 +109,6 @@ public class FunctionalAnalyzer implements LogAnalyzer {
                 .toList();
     }
 
-    // Finds the first successful login following enough failures
     static Optional<Integer> firstCompromise(List<LogEntry> events) {
         List<LogEntry> sorted = events.stream()
                 .sorted(Comparator.comparing(LogEntry::timestamp))
@@ -134,5 +128,23 @@ public class FunctionalAnalyzer implements LogAnalyzer {
                 )
                 .filter(n -> n >= Rules.FAILURE_THRESHOLD)
                 .findFirst();
+    }
+
+    static List<Alert> rootTargeted(List<LogEntry> entries) {
+        return entries.stream()
+                .filter(IS_FAILED)
+                .filter(e -> e.user().equalsIgnoreCase("root"))
+                .collect(Collectors.groupingBy(
+                        LogEntry::ip,
+                        TreeMap::new,
+                        Collectors.counting()
+                ))
+                .entrySet().stream()
+                .filter(e -> e.getValue() >= Rules.ROOT_THRESHOLD)
+                .map(e -> Rules.rootTargeted(
+                        e.getKey(),
+                        e.getValue().intValue()
+                ))
+                .toList();
     }
 }

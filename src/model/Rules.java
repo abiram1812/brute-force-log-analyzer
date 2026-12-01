@@ -7,14 +7,20 @@ public final class Rules {
 
     private Rules() { }
 
+    // Existing detection thresholds
     public static final int FAILURE_THRESHOLD = 5;
     public static final int WINDOW_SECONDS = 120;
     public static final int SPRAY_USERS = 5;
 
+    // New experimental detection threshold
+    public static final int ROOT_THRESHOLD = 3;
+
+    // Sort alerts by IP and attack type
     public static final Comparator<Alert> ALERT_ORDER =
             Comparator.comparing(Alert::ip)
                     .thenComparing(Alert::attackType);
 
+    // Brute force alert
     public static Alert bruteForce(String ip, int failures) {
         Severity s = failures >= 10
                 ? Severity.HIGH
@@ -26,12 +32,12 @@ public final class Rules {
                 s,
                 failures,
                 failures + " failed logins, including "
-                        + FAILURE_THRESHOLD
-                        + "+ within "
+                        + FAILURE_THRESHOLD + "+ within "
                         + WINDOW_SECONDS + "s"
         );
     }
 
+    // Password spraying alert
     public static Alert spray(String ip, int users) {
         Severity s = users >= 10
                 ? Severity.HIGH
@@ -42,15 +48,13 @@ public final class Rules {
                 ip,
                 s,
                 users,
-                "failed logins on "
-                        + users + " different usernames"
+                "failed logins on " + users
+                        + " different usernames"
         );
     }
 
-    public static Alert compromise(
-            String ip,
-            int failuresBefore) {
-
+    // Possible compromise alert
+    public static Alert compromise(String ip, int failuresBefore) {
         return new Alert(
                 "POSSIBLE_COMPROMISE",
                 ip,
@@ -58,6 +62,17 @@ public final class Rules {
                 failuresBefore,
                 "successful login right after "
                         + failuresBefore + " failures"
+        );
+    }
+
+    // New experimental ROOT_TARGETED alert
+    public static Alert rootTargeted(String ip, int count) {
+        return new Alert(
+                "ROOT_TARGETED",
+                ip,
+                Severity.MEDIUM,
+                count,
+                count + " failed login attempts targeting root"
         );
     }
 }
