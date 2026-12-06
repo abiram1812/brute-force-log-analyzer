@@ -13,6 +13,7 @@ import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
+import javax.swing.plaf.basic.BasicComboBoxUI;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -408,8 +409,84 @@ public class MainWindow extends JFrame {
         analyzerBox.setForeground(WHITE);
         analyzerBox.setBackground(PANEL_2);
         analyzerBox.setPreferredSize(new Dimension(190, 42));
+        analyzerBox.setMinimumSize(new Dimension(190, 42));
+        analyzerBox.setMaximumSize(new Dimension(190, 42));
+        analyzerBox.setFocusable(true);
+        analyzerBox.setEditable(false);
+        analyzerBox.setOpaque(true);
+        analyzerBox.setBorder(BorderFactory.createLineBorder(BORDER));
+
+        // Keep the standard Swing combo-box behaviour, but paint the arrow
+        // ourselves so the operating-system look and feel cannot add a white box.
+        analyzerBox.setUI(new BasicComboBoxUI() {
+            // Paint the closed/selected value ourselves. Some Windows look-and-feels
+            // ignore the JComboBox renderer foreground in this area, causing the
+            // selected text to disappear in light mode.
+            @Override
+            public void paintCurrentValue(Graphics graphics, Rectangle bounds, boolean hasFocus) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
+                        RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                Color fieldBackground = darkMode ? PANEL_2 : Color.WHITE;
+                Color fieldForeground = darkMode ? WHITE : new Color(35, 30, 55);
+                g.setColor(fieldBackground);
+                g.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
+                Object selectedValue = analyzerBox.getSelectedItem();
+                if (selectedValue != null) {
+                    g.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+                    g.setColor(fieldForeground);
+                    FontMetrics metrics = g.getFontMetrics();
+                    int textX = bounds.x + 10;
+                    int textY = bounds.y + (bounds.height - metrics.getHeight()) / 2
+                            + metrics.getAscent();
+                    g.drawString(selectedValue.toString(), textX, textY);
+                }
+                g.dispose();
+            }
+
+            @Override
+            protected JButton createArrowButton() {
+                JButton arrow = new JButton() {
+                    @Override
+                    public Dimension getPreferredSize() {
+                        return new Dimension(34, 40);
+                    }
+
+                    @Override
+                    protected void paintComponent(Graphics graphics) {
+                        Graphics2D g = (Graphics2D) graphics.create();
+                        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                                RenderingHints.VALUE_ANTIALIAS_ON);
+                        Color fill = darkMode ? PANEL_2 : Color.WHITE;
+                        Color line = darkMode ? BORDER : new Color(190, 182, 207);
+                        Color glyph = darkMode ? WHITE : new Color(48, 40, 66);
+                        g.setColor(fill);
+                        g.fillRect(0, 0, getWidth(), getHeight());
+                        g.setColor(line);
+                        g.drawLine(0, 0, 0, getHeight());
+                        int cx = getWidth() / 2;
+                        int cy = getHeight() / 2;
+                        g.setColor(glyph);
+                        g.fillPolygon(
+                                new int[]{cx - 4, cx + 4, cx},
+                                new int[]{cy - 2, cy - 2, cy + 3}, 3);
+                        g.dispose();
+                    }
+                };
+                arrow.setUI(new javax.swing.plaf.basic.BasicButtonUI());
+                arrow.setFocusable(false);
+                arrow.setContentAreaFilled(false);
+                arrow.setBorderPainted(false);
+                arrow.setOpaque(false);
+                arrow.setToolTipText("Choose analysis engine");
+                return arrow;
+            }
+        });
+
+        // The renderer controls both popup rows and the currently selected value.
         analyzerBox.setRenderer(new DefaultListCellRenderer() {
-            @Override public Component getListCellRendererComponent(JList<?> list, Object value,
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value,
                     int index, boolean selected, boolean focus) {
                 JLabel cell = (JLabel) super.getListCellRendererComponent(
                         list, value, index, selected, focus);
@@ -419,9 +496,24 @@ public class MainWindow extends JFrame {
                 cell.setBackground(selected
                         ? (darkMode ? new Color(78, 57, 125) : new Color(220, 208, 248))
                         : (darkMode ? PANEL_2 : Color.WHITE));
-                if (index < 0) { cell.setForeground(darkMode ? WHITE : new Color(35, 30, 55)); cell.setBackground(darkMode ? PANEL_2 : Color.WHITE); }
                 cell.setBorder(new EmptyBorder(7, 9, 7, 9));
                 return cell;
+            }
+        });
+
+        // Clicking the value area opens the popup too; the arrow retains its
+        // normal BasicComboBoxUI action.
+        analyzerBox.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                if (SwingUtilities.isLeftMouseButton(e)
+                        && e.getX() < analyzerBox.getWidth() - 36) {
+                    SwingUtilities.invokeLater(() -> {
+                        if (analyzerBox.isShowing() && !analyzerBox.isPopupVisible()) {
+                            analyzerBox.setPopupVisible(true);
+                        }
+                    });
+                }
             }
         });
         analyzeButton.setPreferredSize(new Dimension(142, 40));
@@ -519,7 +611,7 @@ public class MainWindow extends JFrame {
             if (column == 2 && "HIGH".equals(severity)) c.setForeground(RED);
             else if (column == 2 && "MEDIUM".equals(severity)) c.setForeground(AMBER);
             else if (column == 2) c.setForeground(GREEN);
-            else c.setForeground(WHITE);
+            else c.setForeground(darkMode ? WHITE : new Color(37, 31, 57));
             setFont(getFont().deriveFont(column == 2 ? Font.BOLD : Font.PLAIN));
             return c;
         }
@@ -805,7 +897,14 @@ public class MainWindow extends JFrame {
         darkMode = !darkMode;
         applyThemeToTree(getContentPane());
         themeButton.setText(darkMode ? "Light mode" : "Dark mode");
+        analyzerBox.setBackground(darkMode ? PANEL_2 : Color.WHITE);
+        analyzerBox.setForeground(darkMode ? WHITE : new Color(35, 30, 55));
+        analyzerBox.revalidate();
         analyzerBox.repaint();
+        if (analyzerBox.isPopupVisible()) {
+            analyzerBox.hidePopup();
+            analyzerBox.showPopup();
+        }
         alertTable.repaint();
         repaint();
     }
@@ -851,8 +950,10 @@ public class MainWindow extends JFrame {
             component.setForeground(foreground);
         }
         if (component instanceof JComboBox<?>) {
-            component.setBackground(panelAlt);
-            component.setForeground(foreground);
+            JComboBox<?> combo = (JComboBox<?>) component;
+            combo.setBackground(panelAlt);
+            combo.setForeground(foreground);
+
         }
         if (component instanceof JTable) {
             component.setBackground(panel);
